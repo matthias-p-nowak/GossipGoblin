@@ -78,6 +78,49 @@ class LoadModelTests(unittest.TestCase):
         http.assert_not_called()
 
 
+class UnloadModelTests(unittest.TestCase):
+    """Ensure timeout cleanup reaches the server and waits for confirmation."""
+
+    def unload(self, responses):
+        """Supply fake HTTP responses while preserving real request construction."""
+        with patch.object(runner, "urlopen", side_effect=[
+            io.BytesIO(json.dumps(response).encode()) for response in responses
+        ]) as http, patch.object(runner, "provider_api_key", return_value="test-secret"), \
+             patch.object(runner.time, "sleep"), contextlib.redirect_stdout(io.StringIO()):
+            runner.unload_model("llama-server=http://localhost:9931", "slow")
+        return http.call_args_list
+
+    def test_authenticated_unload_waits_until_unloaded(self):
+        """An acknowledgement is insufficient while the model is still loaded."""
+        calls = self.unload([
+            {"success": True},
+            {"data": [{"id": "slow", "status": {"value": "loaded"}}]},
+            {"data": [{"id": "slow", "status": {"value": "unloaded"}}]},
+        ])
+        self.assertEqual(calls[0].args[0].full_url, "http://localhost:9931/models/unload")
+        self.assertEqual(calls[0].args[0].get_method(), "POST")
+        self.assertEqual(json.loads(calls[0].args[0].data), {"model": "slow"})
+        self.assertEqual(len(calls), 3)
+        for call in calls:
+            self.assertEqual(call.args[0].get_header("Authorization"), "Bearer test-secret")
+            self.assertLessEqual(call.kwargs["timeout"], 60)
+
+    def test_rejected_and_unconfirmed_unload_fail(self):
+        """Do not treat unsupported servers or rejected requests as cleaned up."""
+        for responses in [
+            [{"success": False}],
+            [{"success": True}, {"data": []}],
+            [{"success": True}, {"data": [{"id": "slow"}]}],
+        ]:
+            with self.subTest(responses=responses), self.assertRaises(ValueError):
+                self.unload(responses)
+
+    def test_unload_has_independent_deadline(self):
+        """Stop polling when the cleanup budget expires."""
+        with patch.object(runner, "UNLOAD_TIMEOUT_SECONDS", 0), self.assertRaises(TimeoutError):
+            self.unload([])
+
+
 class CredentialTests(unittest.TestCase):
     """Keep provider credentials isolated and never expose keys on errors."""
 
@@ -154,16 +197,31 @@ class RunnerTests(unittest.TestCase):
         with patch("sys.argv", ["try-models.py", __file__]), \
              patch.object(runner, "list_models", return_value=[("local", model) for model in ["bad-load", "slow", "good"]]), \
              patch.object(runner, "load_model", side_effect=preload), \
+             patch.object(runner, "unload_model", side_effect=lambda provider, model: events.append(("unload", model))), \
              patch.object(runner.subprocess, "run", side_effect=run), \
              contextlib.redirect_stdout(output):
             self.assertEqual(runner.main(), 1)
         self.assertEqual(events, [
             ("load", "bad-load"), ("load", "slow"), ("run", "slow"),
-            ("load", "good"), ("run", "good"),
+            ("unload", "slow"), ("load", "good"), ("run", "good"),
         ])
         self.assertIn("=== Exit status: 124 ===", output.getvalue())
         self.assertIn("=== Exit status: 0 ===", output.getvalue())
         self.assertIn("Readable response", output.getvalue())
+
+    def test_cleanup_failure_stops_batch(self):
+        """Never launch another prompt when remote cleanup fails."""
+        output = io.StringIO()
+        with patch("sys.argv", ["try-models.py", __file__]), \
+             patch.object(runner, "list_models", return_value=[("local", "slow"), ("local", "next")]), \
+             patch.object(runner, "load_model") as load, \
+             patch.object(runner, "unload_model", side_effect=OSError("unload unavailable")), \
+             patch.object(runner.subprocess, "run", side_effect=subprocess.TimeoutExpired("pi", 300)), \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(runner.main(), 1)
+        load.assert_called_once_with("local", "slow")
+        self.assertIn("Remote cleanup failed", output.getvalue())
+        self.assertIn("=== Exit status: 124 ===", output.getvalue())
 
 
 if __name__ == "__main__":

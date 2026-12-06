@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 # Loading is separate from the five-minute prompt execution budget.
 LOAD_TIMEOUT_SECONDS = 1800
 RUN_TIMEOUT_SECONDS = 300
+UNLOAD_TIMEOUT_SECONDS = 60  # Bound remote cleanup separately from inference.
 
 
 def provider_api_key(provider: str) -> str | None:
@@ -54,35 +55,36 @@ def provider_api_key(provider: str) -> str | None:
     return key
 
 
-def load_model(provider: str, model: str) -> None:
-    """Wait for a llama.cpp model to load before starting the prompt timer."""
-    prefix = "llama-server="
-    if not provider.startswith(prefix):
-        print("Preload skipped: provider has no llama.cpp load endpoint.", flush=True)
-        return
-    base_url = provider[len(prefix):].rstrip("/")
-    deadline = time.monotonic() + LOAD_TIMEOUT_SECONDS
+def model_request(provider: str, path: str, deadline: float,
+                  payload: dict | None = None) -> dict:
+    """Send authenticated llama.cpp JSON within a lifecycle deadline."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("model lifecycle deadline exceeded")
+    base_url = provider.removeprefix("llama-server=").rstrip("/")
     headers = {"Content-Type": "application/json"}
     if api_key := provider_api_key(provider):
         headers["Authorization"] = f"Bearer {api_key}"
+    data = json.dumps(payload).encode() if payload is not None else None
+    with urlopen(Request(base_url + path, data=data, headers=headers),
+                 timeout=remaining) as response:
+        result = json.load(response)
+    if not isinstance(result, dict):
+        raise ValueError("invalid llama.cpp response: expected an object")
+    return result
 
-    def request(path: str, payload: dict | None = None) -> dict:
-        """Send one JSON request within the remaining loading budget."""
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise TimeoutError("model loading exceeded 30 minutes")
-        data = json.dumps(payload).encode() if payload is not None else None
-        with urlopen(Request(base_url + path, data=data, headers=headers),
-                     timeout=remaining) as response:
-            result = json.load(response)
-        if not isinstance(result, dict):
-            raise ValueError("invalid llama.cpp response: expected an object")
-        return result
 
+def load_model(provider: str, model: str) -> None:
+    """Wait for a llama.cpp model to load before starting the prompt timer."""
+    if not provider.startswith("llama-server="):
+        print("Preload skipped: provider has no llama.cpp load endpoint.", flush=True)
+        return
+    base_url = provider.removeprefix("llama-server=").rstrip("/")
+    deadline = time.monotonic() + LOAD_TIMEOUT_SECONDS
     print("Loading model (separate from the five-minute prompt limit)...", flush=True)
     load_requested = False
     while True:
-        models = request("/models").get("data", [])
+        models = model_request(provider, "/models", deadline).get("data", [])
         entry = next((entry for entry in models
                       if entry.get("id") == model
                       or model in entry.get("aliases", [])), None)
@@ -96,12 +98,39 @@ def load_model(provider: str, model: str) -> None:
             raise ValueError(f"server reported model load failure: {model}")
         if not load_requested:
             if status.get("value") not in ("loading", "downloading"):
-                if request("/models/load", {"model": model}).get("success") is not True:
+                if model_request(provider, "/models/load", deadline,
+                                 {"model": model}).get("success") is not True:
                     raise ValueError(f"server rejected model load: {model}")
             load_requested = True
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("model loading exceeded 30 minutes")
+        time.sleep(min(1, remaining))
+
+
+def unload_model(provider: str, model: str) -> None:
+    """Unload timed-out remote inference and confirm cleanup before continuing."""
+    if not provider.startswith("llama-server="):
+        print("Remote cleanup unsupported for this provider; only pi was stopped.", flush=True)
+        return
+    deadline = time.monotonic() + UNLOAD_TIMEOUT_SECONDS
+    print("Unloading timed-out model (cleanup limit: 60 seconds)...", flush=True)
+    if model_request(provider, "/models/unload", deadline,
+                     {"model": model}).get("success") is not True:
+        raise ValueError("server rejected model unload")
+    while True:
+        models = model_request(provider, "/models", deadline).get("data", [])
+        entry = next((entry for entry in models
+                      if entry.get("id") == model
+                      or model in entry.get("aliases", [])), None)
+        if entry is None or not isinstance(entry.get("status"), dict):
+            raise ValueError("cannot confirm model unload: router status unavailable")
+        if entry["status"].get("value") == "unloaded":
+            print("Model unloaded.", flush=True)
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("model unloading exceeded 60 seconds")
         time.sleep(min(1, remaining))
 
 
@@ -162,6 +191,12 @@ def main() -> int:
                 except subprocess.TimeoutExpired:
                     print("\nPrompt timed out after 300 seconds.", flush=True)
                     returncode = 124
+                    try:
+                        unload_model(provider, model)
+                    except (OSError, ValueError) as error:
+                        print(f"Remote cleanup failed: {error}. Stopping batch.", flush=True)
+                        print(f"\n=== Exit status: {returncode} ===", flush=True)
+                        return 1
             print(f"\n=== Exit status: {returncode} ===", flush=True)
             failed = failed or returncode != 0
         return 1 if failed else 0

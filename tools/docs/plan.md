@@ -19,3 +19,7 @@
 
 - [x] Format provider/model headings as Markdown H1 with a following blank line.
   Verified exact output in a mocked run; all 11 existing tests passed.
+
+- [x] Unload timed-out llama.cpp models and verify server cleanup before
+  continuing; stop the batch if cleanup cannot be confirmed.
+  All 15 focused tests passed; live unload was not run. No remaining steps.

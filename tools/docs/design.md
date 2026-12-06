@@ -19,7 +19,13 @@ supported; command-based keys fail with a message to use an environment override
 
 Each prompt subprocess has a 300-second wall-clock limit, including any tool
 calls. A timeout kills and reaps the subprocess, preserves streamed output,
-reports exit status 124, and continues to the next model. Load failures skip
+and reports exit status 124. For llama-server providers, it then sends an
+authenticated `POST /models/unload` for that model and polls `GET /models`
+until the model reports `unloaded`. Cleanup has a separate 60-second budget;
+rejection, missing router status, HTTP errors, or deadline expiry stop the batch
+with an explicit cleanup failure. Continue only after confirmed unloading.
+Other providers report that remote cleanup is unsupported and continue.
+Load failures skip
 that prompt, report exit status 1, and continue. Other providers skip explicit
 preloading and still receive the prompt time limit.
 
@@ -27,6 +33,6 @@ Each run has a flushed Markdown H1 heading,
 `# Provider: PROVIDER | Model: MODEL`, followed by a blank line, and an
 exit-status footer.
 Model output and diagnostics stream to stdout for capture with `tee`.
-Failed runs do not prevent later models from running; the script exits nonzero
+Failed runs allow later models to run unless timeout cleanup fails; the script exits nonzero
 if any run fails. Invalid input, failed discovery, or an empty model list fails
 before running models. Ctrl+C stops the runner.

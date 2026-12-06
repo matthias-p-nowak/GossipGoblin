@@ -17,10 +17,15 @@ The API contract is documented in the
 [llama.cpp server reference](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md#post-modelsload-load-a-model).
 
 Only after readiness does `main()` call `subprocess.run(timeout=300)` for the
-prompt. Python kills and waits for that subprocess on timeout; the runner prints
-status 124 and continues. This does not explicitly cancel detached tool processes
-or server-side work. Load errors produce status 1 and skip that prompt. Providers
-without a llama-server URL skip preloading.
+prompt. Python kills and waits for that subprocess on timeout. `unload_model()`
+then uses authenticated `POST /models/unload` and polls `/models` until the
+matching model reports `unloaded`, within a separate monotonic 60-second budget.
+`model_request()` shares authentication and JSON handling between loading and
+unloading. The timeout footer remains 124; cleanup failure stops the batch with
+an explicit message instead of launching another model. Successful runs leave
+models loaded. Detached local tool processes are not explicitly stopped. Load
+errors produce status 1 and skip that prompt. Providers without a llama-server
+URL skip preloading and report remote timeout cleanup as unsupported.
 
 Usage from the repository root:
 
@@ -60,3 +65,9 @@ loading or inference was run.
 
 Heading-format verification: a mocked run confirmed the H1 and following blank
 line; all 11 existing tests passed. Already-running captures retain their format.
+
+Timeout cleanup verification: all 15 tests passed. New mocked HTTP checks cover
+authenticated unload payloads, polling until confirmed unloading, rejected or
+unverifiable cleanup, and the cleanup deadline. Runner checks verify unloading
+before the next model and stopping after cleanup failure. No live unload or
+inference was performed.
