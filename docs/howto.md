@@ -19,6 +19,19 @@ These notes are practical guidance, not requirements or architectural authority.
 
 <!-- Add entries below. Keep each entry concise and specific. -->
 
+### Android build & ADB tooling in the container
+
+- **Symptom:** sdkmanager prints `JAVA_HOME is not set and no 'java' command could be found in your PATH`; later Gradle fails with `Toolchain installation '<path>' does not provide the required capabilities: [JAVA_COMPILER]`; no `adb` on PATH.
+- **Context:** Fedora 45 container, Java 25 runtime (JRE only, no javac), Gradle 9.9.3, no Android SDK. ADB comes from Fedora's `android-tools` package (here 37.0.0). SDK lives in `tmp/android-sdk/` (gitignored).
+- **Cause:** `java-25-openjdk` is a runtime-only package (no `javac`), and `JAVA_HOME` was not exported — sdkmanager refuses to run without it.
+- **Solution:**
+  1. `sudo dnf install -y java-25-openjdk-devel` (provides javac); export `JAVA_HOME=/usr/lib/jvm/java-25-openjdk` before running sdkmanager/Gradle.
+  2. Download Android cmdline-tools to `tmp/android-sdk/cmdline-tools/latest/` (e.g. `commandlinetools-linux-11076708_latest.zip`), then `sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"`.
+  3. `sudo dnf install -y android-tools` for adb.
+  4. For the green monster tablet: run `adb -L tcp:5037 nodaemon server` in the foreground (do NOT include `127.0.0.1` in the `-L` argument), then use `adb -H 127.0.0.1 <command>` for client calls (IPv6 localhost hangs here).
+- **Verification:** `javac -version`; Gradle `assembleDebug` succeeds and the APK builds; `adb version` prints; `adb -H 127.0.0.1 devices -l` shows the tablet after the debugging authorization prompt is accepted on the tablet (device appears as `device`).
+- **Caveats:** sdkmanager needs `JAVA_HOME` set — it does not default to the runtime. The container's `android-tools` adb (37.0.0) is newer than the 29.0.6-debian tested in `tmp/green-monster.md`; the same procedure was verified with it. Tablet must prompt for authorization on its screen — adb cannot self-authorize. `tmp/android-sdk/` and adb server state are container- and session-specific.
+
 ### <Short description of the obstacle>
 
 - **Symptom:** <observable behaviour or exact error>
