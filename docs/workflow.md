@@ -171,14 +171,14 @@ Keep `docs/plan.md` short. It should show:
 Suggested format:
 
 ```markdown
-# Plan
+# Instruction
+- keep it a simple list
+- make sure it has either `[ ]` or `[x]` at the beginning
+- take the steps in this order
 
-## Current
-- [ ] Implement <authorized objective>
-- Status: in progress / blocked / complete
+# Plan — <project name>
+- [ ] Implement <whatever>
 
-## Next
-- [ ] <next candidate>
 ```
 
 Rules:

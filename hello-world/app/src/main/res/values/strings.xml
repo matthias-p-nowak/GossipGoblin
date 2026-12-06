@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">GossipGoblin</string>
+    <string name="goblin_welcome">Welcome to the GossipGoblin simple page</string>
+    <string name="hello_text">Hello World</string>
+</resources>

@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace "com.example.goblin"
+    namespace "com.example.hello"
     compileSdk 35
 
     defaultConfig {
