@@ -176,18 +176,23 @@ def main() -> int:
                 returncode = 1
             else:
                 print("Running prompt (time limit: 300 seconds)...", flush=True)
+                prompt_started = time.monotonic()
                 try:
-                    result = subprocess.run(
-                        [
-                            "pi", "--provider", provider, "--model", model,
-                            "-p", f"@{args.prompt_file}",
-                        ],
-                        stdin=subprocess.DEVNULL,
-                        stderr=subprocess.STDOUT,
-                        timeout=RUN_TIMEOUT_SECONDS,
-                        check=False,
-                    )
-                    returncode = result.returncode
+                    try:
+                        result = subprocess.run(
+                            [
+                                "pi", "--provider", provider, "--model", model,
+                                "-p", f"@{args.prompt_file}",
+                            ],
+                            stdin=subprocess.DEVNULL,
+                            stderr=subprocess.STDOUT,
+                            timeout=RUN_TIMEOUT_SECONDS,
+                            check=False,
+                        )
+                        returncode = result.returncode
+                    finally:
+                        prompt_elapsed = time.monotonic() - prompt_started
+                        print(f"\nPrompt elapsed: {prompt_elapsed:.2f} seconds", flush=True)
                 except subprocess.TimeoutExpired:
                     print("\nPrompt timed out after 300 seconds.", flush=True)
                     returncode = 124

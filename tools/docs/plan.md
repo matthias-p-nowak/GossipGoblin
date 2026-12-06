@@ -23,3 +23,6 @@
 - [x] Unload timed-out llama.cpp models and verify server cleanup before
   continuing; stop the batch if cleanup cannot be confirmed.
   All 15 focused tests passed; live unload was not run. No remaining steps.
+
+- [x] Report elapsed prompt time excluding model loading and cleanup.
+  All 15 tests passed, including deterministic success/timeout timing checks.

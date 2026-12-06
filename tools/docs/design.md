@@ -18,7 +18,10 @@ allow anonymous requests. Keys are never printed. Stored literal keys and
 supported; command-based keys fail with a message to use an environment override.
 
 Each prompt subprocess has a 300-second wall-clock limit, including any tool
-calls. A timeout kills and reaps the subprocess, preserves streamed output,
+calls. Report `Prompt elapsed: N.NN seconds` after each attempted prompt,
+using monotonic wall-clock time around the subprocess only, excluding preload
+and remote cleanup. Skipped prompts have no elapsed-time line.
+A timeout kills and reaps the subprocess, preserves streamed output,
 and reports exit status 124. For llama-server providers, it then sends an
 authenticated `POST /models/unload` for that model and polls `GET /models`
 until the model reports `unloaded`. Cleanup has a separate 60-second budget;

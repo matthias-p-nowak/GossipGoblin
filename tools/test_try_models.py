@@ -198,6 +198,7 @@ class RunnerTests(unittest.TestCase):
              patch.object(runner, "list_models", return_value=[("local", model) for model in ["bad-load", "slow", "good"]]), \
              patch.object(runner, "load_model", side_effect=preload), \
              patch.object(runner, "unload_model", side_effect=lambda provider, model: events.append(("unload", model))), \
+             patch.object(runner.time, "monotonic", side_effect=[100, 400.05, 1000, 1012.34]), \
              patch.object(runner.subprocess, "run", side_effect=run), \
              contextlib.redirect_stdout(output):
             self.assertEqual(runner.main(), 1)
@@ -208,6 +209,9 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("=== Exit status: 124 ===", output.getvalue())
         self.assertIn("=== Exit status: 0 ===", output.getvalue())
         self.assertIn("Readable response", output.getvalue())
+        self.assertIn("Prompt elapsed: 300.05 seconds", output.getvalue())
+        self.assertIn("Prompt elapsed: 12.34 seconds", output.getvalue())
+        self.assertEqual(output.getvalue().count("Prompt elapsed:"), 2)
 
     def test_cleanup_failure_stops_batch(self):
         """Never launch another prompt when remote cleanup fails."""
@@ -216,12 +220,15 @@ class RunnerTests(unittest.TestCase):
              patch.object(runner, "list_models", return_value=[("local", "slow"), ("local", "next")]), \
              patch.object(runner, "load_model") as load, \
              patch.object(runner, "unload_model", side_effect=OSError("unload unavailable")), \
+             patch.object(runner.time, "monotonic", side_effect=[100, 400]), \
              patch.object(runner.subprocess, "run", side_effect=subprocess.TimeoutExpired("pi", 300)), \
              contextlib.redirect_stdout(output):
             self.assertEqual(runner.main(), 1)
         load.assert_called_once_with("local", "slow")
         self.assertIn("Remote cleanup failed", output.getvalue())
         self.assertIn("=== Exit status: 124 ===", output.getvalue())
+        self.assertLess(output.getvalue().index("Prompt elapsed: 300.00 seconds"),
+                        output.getvalue().index("Remote cleanup failed"))
 
 
 if __name__ == "__main__":

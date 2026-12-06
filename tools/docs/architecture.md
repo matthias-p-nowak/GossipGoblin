@@ -27,6 +27,10 @@ models loaded. Detached local tool processes are not explicitly stopped. Load
 errors produce status 1 and skip that prompt. Providers without a llama-server
 URL skip preloading and report remote timeout cleanup as unsupported.
 
+The prompt call is bracketed by `time.monotonic()` readings. A `finally` block
+prints elapsed seconds to two decimal places before timeout cleanup, including
+failed or interrupted calls. Preload failures do not print prompt timing.
+
 Usage from the repository root:
 
 ```bash
@@ -71,3 +75,7 @@ authenticated unload payloads, polling until confirmed unloading, rejected or
 unverifiable cleanup, and the cleanup deadline. Runner checks verify unloading
 before the next model and stopping after cleanup failure. No live unload or
 inference was performed.
+
+Elapsed-time verification: all 15 tests passed. Deterministic clock readings
+verify success and timeout durations, no timing for skipped prompts, and timing
+output before a cleanup failure. No live inference was run.
