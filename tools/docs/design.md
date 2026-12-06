@@ -9,8 +9,13 @@ Before each `llama-server=URL` model run, use llama.cpp's native
 `POST /models/load` with the model ID and poll `GET /models` until its status
 is `loaded`. Already loaded models need no load request. A single-model server
 without router status is already ready. Loading has a separate 30-minute budget
-and does not count toward the prompt timeout. Optional `LLAMA_API_KEY` supplies
-Bearer authentication for these HTTP requests.
+and does not count toward the prompt timeout. HTTP Bearer authentication uses
+`LLAMA_SERVER_API_KEY`, then the legacy `LLAMA_API_KEY` override, then the exact
+provider's API key from pi's `auth.json`. The store is under
+`PI_CODING_AGENT_DIR` when set, otherwise `~/.pi/agent/`. Missing credentials
+allow anonymous requests. Keys are never printed. Stored literal keys and
+`$VAR` / `${VAR}` references (credential `env` before process environment) are
+supported; command-based keys fail with a message to use an environment override.
 
 Each prompt subprocess has a 300-second wall-clock limit, including any tool
 calls. A timeout kills and reaps the subprocess, preserves streamed output,

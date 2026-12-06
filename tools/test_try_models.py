@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import unittest
 from unittest.mock import patch
+from unittest.mock import mock_open
 
 
 spec = importlib.util.spec_from_file_location(
@@ -24,7 +25,8 @@ class LoadModelTests(unittest.TestCase):
         """Run a preload with queued JSON responses and capture HTTP requests."""
         with patch.object(runner, "urlopen", side_effect=[
             io.BytesIO(json.dumps(response).encode()) for response in responses
-        ]) as http, patch.object(runner.time, "sleep"), contextlib.redirect_stdout(io.StringIO()):
+        ]) as http, patch.object(runner, "provider_api_key", return_value="test-secret"), \
+             patch.object(runner.time, "sleep"), contextlib.redirect_stdout(io.StringIO()):
             runner.load_model("llama-server=http://localhost:9931/", "test-model")
         return http.call_args_list
 
@@ -41,6 +43,8 @@ class LoadModelTests(unittest.TestCase):
             "http://localhost:9931/models", "http://localhost:9931/models",
         ])
         self.assertEqual(json.loads(calls[1].args[0].data), {"model": "test-model"})
+        for call in calls:
+            self.assertEqual(call.args[0].get_header("Authorization"), "Bearer test-secret")
 
     def test_ready_and_single_model_servers_need_no_post(self):
         """Ready router models and single-model servers avoid a load request."""
@@ -72,6 +76,52 @@ class LoadModelTests(unittest.TestCase):
         with patch.object(runner, "urlopen") as http, contextlib.redirect_stdout(io.StringIO()):
             runner.load_model("other", "test-model")
         http.assert_not_called()
+
+
+class CredentialTests(unittest.TestCase):
+    """Keep provider credentials isolated and never expose keys on errors."""
+
+    def test_provider_key_and_agent_directory(self):
+        """Select the exact provider from the configured credential store."""
+        credentials = {"local": {"type": "api_key", "key": "test-secret"},
+                       "other": {"type": "api_key", "key": "other-secret"}}
+        with patch.dict(runner.os.environ, {"PI_CODING_AGENT_DIR": "/workspace/test-agent"}, clear=True), \
+             patch("io.open", mock_open(read_data=json.dumps(credentials))) as opened:
+            self.assertEqual(runner.provider_api_key("local"), "test-secret")
+            self.assertIsNone(runner.provider_api_key("absent"))
+            self.assertEqual(opened.call_args.args[0], Path("/workspace/test-agent/auth.json"))
+
+    def test_default_store_path(self):
+        """Use pi's singular agent directory by default."""
+        with patch.dict(runner.os.environ, {}, clear=True), \
+             patch("io.open", mock_open(read_data='{}')) as opened:
+            self.assertIsNone(runner.provider_api_key("local"))
+            self.assertEqual(opened.call_args.args[0], Path.home() / ".pi/agent/auth.json")
+
+    def test_environment_override_precedence(self):
+        """The pi override precedes legacy settings and avoids reading disk."""
+        with patch.dict(runner.os.environ, {"LLAMA_SERVER_API_KEY": "pi-override", "LLAMA_API_KEY": "legacy"}, clear=True), \
+             patch.object(Path, "read_text") as read:
+            self.assertEqual(runner.provider_api_key("local"), "pi-override")
+            read.assert_not_called()
+
+    def test_environment_references(self):
+        """Resolve stored variables before process variables."""
+        for key in ("$TOKEN", "${TOKEN}"):
+            credentials = {"local": {"type": "api_key", "key": key, "env": {"TOKEN": "stored"}}}
+            with self.subTest(key=key), patch.dict(runner.os.environ, {"TOKEN": "process"}, clear=True), \
+                 patch.object(Path, "read_text", return_value=json.dumps(credentials)):
+                self.assertEqual(runner.provider_api_key("local"), "stored")
+
+    def test_missing_store_and_malformed_credentials(self):
+        """Missing files allow anonymous use; errors contain no credential text."""
+        with patch.dict(runner.os.environ, {}, clear=True):
+            with patch.object(Path, "read_text", side_effect=FileNotFoundError):
+                self.assertIsNone(runner.provider_api_key("local"))
+            with patch.object(Path, "read_text", return_value='{"test-secret": invalid}'):
+                with self.assertRaises(ValueError) as error:
+                    runner.provider_api_key("local")
+                self.assertNotIn("test-secret", str(error.exception))
 
 
 class RunnerTests(unittest.TestCase):

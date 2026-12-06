@@ -16,6 +16,44 @@ LOAD_TIMEOUT_SECONDS = 1800
 RUN_TIMEOUT_SECONDS = 300
 
 
+def provider_api_key(provider: str) -> str | None:
+    """Read the provider's pi API key without exposing credential values."""
+    override = os.environ.get("LLAMA_SERVER_API_KEY") or os.environ.get("LLAMA_API_KEY")
+    if override:
+        return override
+    agent_dir = Path(os.environ.get("PI_CODING_AGENT_DIR", "~/.pi/agent")).expanduser()
+    try:
+        credentials = json.loads((agent_dir / "auth.json").read_text())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        raise ValueError("cannot read pi auth.json credentials") from None
+    if not isinstance(credentials, dict):
+        raise ValueError("invalid pi auth.json: expected an object")
+    credential = credentials.get(provider)
+    if credential is None:
+        return None
+    if not isinstance(credential, dict) or credential.get("type") != "api_key":
+        raise ValueError("pi provider credential must be an API key")
+    key = credential.get("key")
+    if not isinstance(key, str) or not key:
+        raise ValueError("pi provider credential has no API key")
+    if key.startswith(("$$", "$!")):
+        return key[1:]
+    if key.startswith("!"):
+        raise ValueError("command-based pi API keys require LLAMA_SERVER_API_KEY")
+    if key.startswith("$"):
+        variable = key[2:-1] if key.startswith("${") and key.endswith("}") else key[1:]
+        stored_env = credential.get("env", {})
+        if not isinstance(stored_env, dict):
+            raise ValueError("invalid pi credential environment")
+        resolved = stored_env.get(variable, os.environ.get(variable))
+        if not isinstance(resolved, str) or not resolved:
+            raise ValueError("pi API key environment reference is unset")
+        return resolved
+    return key
+
+
 def load_model(provider: str, model: str) -> None:
     """Wait for a llama.cpp model to load before starting the prompt timer."""
     prefix = "llama-server="
@@ -25,7 +63,7 @@ def load_model(provider: str, model: str) -> None:
     base_url = provider[len(prefix):].rstrip("/")
     deadline = time.monotonic() + LOAD_TIMEOUT_SECONDS
     headers = {"Content-Type": "application/json"}
-    if api_key := os.environ.get("LLAMA_API_KEY"):
+    if api_key := provider_api_key(provider):
         headers["Authorization"] = f"Bearer {api_key}"
 
     def request(path: str, payload: dict | None = None) -> dict:

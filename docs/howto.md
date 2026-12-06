@@ -32,6 +32,17 @@ These notes are practical guidance, not requirements or architectural authority.
 - **Verification:** `javac -version`; Gradle `assembleDebug` succeeds and the APK builds; `adb version` prints; `adb -H 127.0.0.1 devices -l` shows the tablet after the debugging authorization prompt is accepted on the tablet (device appears as `device`).
 - **Caveats:** sdkmanager needs `JAVA_HOME` set — it does not default to the runtime. The container's `android-tools` adb (37.0.0) is newer than the 29.0.6-debian tested in `tmp/green-monster.md`; the same procedure was verified with it. Tablet must prompt for authorization on its screen — adb cannot self-authorize. `tmp/android-sdk/` and adb server state are container- and session-specific.
 
+### Model runner preload returns HTTP 401
+
+- **Symptom:** `tools/try-models.py` reports `Preload failed: HTTP Error 401: Unauthorized`.
+- **Cause:** direct preload HTTP requests omitted the credentials used by pi.
+- **Solution:** the runner now reads the exact provider entry from
+  `~/.pi/agent/auth.json` (singular `agent`), or `PI_CODING_AGENT_DIR/auth.json`.
+  `LLAMA_SERVER_API_KEY` overrides stored credentials. See
+  [tools design](../tools/docs/design.md) for resolution details.
+- **Verification:** authenticated read-only `GET /models` returned HTTP 200 from
+  both configured llama servers; all 11 runner tests passed. Keys were not logged.
+
 ### <Short description of the obstacle>
 
 - **Symptom:** <observable behaviour or exact error>

@@ -9,8 +9,10 @@ behavior.
 `load_model()` derives the base URL from `llama-server=URL` providers. It uses
 standard-library `urllib` JSON requests to inspect `/models`, request
 `/models/load` when needed, and poll once per second for readiness. A monotonic
-30-minute loading deadline also bounds each HTTP request. `LLAMA_API_KEY`, if
-set, supplies a Bearer token; pi's private credential configuration is not read.
+30-minute loading deadline also bounds each HTTP request. `provider_api_key()`
+reads the matching API-key credential from pi's `auth.json`, honoring the
+directory, environment overrides, and key formats specified in
+[design.md](design.md). Credential files are read only; errors omit key values.
 The API contract is documented in the
 [llama.cpp server reference](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md#post-modelsload-load-a-model).
 
@@ -47,3 +49,10 @@ They cover HTTP load/readiness sequencing, already-ready and single-model
 servers, load rejection/missing models, the independent loading budget,
 non-llama providers, and prompt timeout/failure continuation with readable output.
 HTTP and prompt calls are mocked; live loading/inference was not run.
+
+Authentication fix verification: all 11 focused tests passed, including exact
+provider selection, default/custom credential paths, override precedence,
+stored environment references, missing/malformed stores, and Bearer headers on
+load/status requests. Using the real stored credentials, read-only `GET /models`
+returned HTTP 200 on both configured servers (8 and 29 models). No live model
+loading or inference was run.

@@ -11,3 +11,8 @@
 - [x] Preload llama.cpp models through HTTP, then limit each prompt run to five
   minutes; verify readiness, failures, timeout continuation, and readable output.
   Six focused tests passed; see [architecture.md](architecture.md). No remaining steps.
+
+- [x] Fix preload authentication using pi's provider credentials; verify key
+  selection, authenticated requests, and existing timeout behavior.
+  All 11 focused tests passed; authenticated model listing returned HTTP 200
+  from both servers. No remaining steps.
