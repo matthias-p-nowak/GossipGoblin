@@ -1,11 +1,19 @@
 # Plan — Gossip Goblin
 
-Derived from `docs/vision.md` (long-term direction, not a prescribed architecture).
-No source code, no accepted requirements, and no recorded decisions exist yet.
-The vision lists open decisions that must be accepted before any irreversible
-technical choice is made; they are Step 1 and cannot be started without user input.
-
 ## Current
+- [x] create and compile a hello world application
+- [x] create an apk package
+- [x] install necessary tools to reach the green monster, consult tmp/green-monster.md
+- [x] check the green monster
+- [x] install the hello world apk into the green monster
+
+- [ ] start the GossipGoblin with a simple page like the hello world app
+- [ ] use an icon version of tmp/Whispering Goblin Icon.png
+- [ ] deploy this version to the green monster
+- [ ] add the notification for this app - like in music playing apps
+- [ ] include a button in the notification bar - pressing plays a beep 
+
+## Postponed
 - [ ] Step 1 — Resolve the vision's open decisions
 - Status: blocked — awaiting user input
 - Decisions required (from the vision):
@@ -18,7 +26,7 @@ technical choice is made; they are Step 1 and cannot be started without user inp
 - Acceptance: each decision recorded in `docs/decisions.md`; accepted requirements recorded in `docs/requests.md`.
 
 ## Next
-- [ ] Step 2 — Record accepted requirements in `docs/requests.md` (testable “MUST” statements, cross-referenced to the accepted decisions).
+- [x] Step 2 — Record accepted requirements in `docs/requests.md` (testable "MUST" statements, cross-referenced to the accepted decisions).
 - [ ] Step 3 — Scaffold the Android project (app shell, monitoring service entry point, level display skeleton) once Step 1 is resolved.
 - [ ] Step 4 — Continuous microphone monitoring + ring buffer + live chart (threshold line, toggle recording mode, rotating indicator).
 - [ ] Step 5 — Recording sessions: threshold-crossing capture (0.5 s pre-ring-buffer, 0.5 s hold-after, crossing-within-hold continues current segment), concatenated single audio file, companion timing metadata, `Recordings/YYYY/MM/DD/<timestamp>.<ext>` hierarchy, mode-off finalization, new session per activation.
