@@ -2,9 +2,69 @@
 """Run a prompt file against every model listed by pi, streaming results for tee."""
 
 import argparse
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import time
+from urllib.request import Request, urlopen
+
+
+# Loading is separate from the five-minute prompt execution budget.
+LOAD_TIMEOUT_SECONDS = 1800
+RUN_TIMEOUT_SECONDS = 300
+
+
+def load_model(provider: str, model: str) -> None:
+    """Wait for a llama.cpp model to load before starting the prompt timer."""
+    prefix = "llama-server="
+    if not provider.startswith(prefix):
+        print("Preload skipped: provider has no llama.cpp load endpoint.", flush=True)
+        return
+    base_url = provider[len(prefix):].rstrip("/")
+    deadline = time.monotonic() + LOAD_TIMEOUT_SECONDS
+    headers = {"Content-Type": "application/json"}
+    if api_key := os.environ.get("LLAMA_API_KEY"):
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    def request(path: str, payload: dict | None = None) -> dict:
+        """Send one JSON request within the remaining loading budget."""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("model loading exceeded 30 minutes")
+        data = json.dumps(payload).encode() if payload is not None else None
+        with urlopen(Request(base_url + path, data=data, headers=headers),
+                     timeout=remaining) as response:
+            result = json.load(response)
+        if not isinstance(result, dict):
+            raise ValueError("invalid llama.cpp response: expected an object")
+        return result
+
+    print("Loading model (separate from the five-minute prompt limit)...", flush=True)
+    load_requested = False
+    while True:
+        models = request("/models").get("data", [])
+        entry = next((entry for entry in models
+                      if entry.get("id") == model
+                      or model in entry.get("aliases", [])), None)
+        if entry is None:
+            raise ValueError(f"model not found at {base_url}/models: {model}")
+        status = entry.get("status")
+        if status is None or status.get("value") == "loaded":
+            print("Model ready.", flush=True)
+            return
+        if status.get("failed"):
+            raise ValueError(f"server reported model load failure: {model}")
+        if not load_requested:
+            if status.get("value") not in ("loading", "downloading"):
+                if request("/models/load", {"model": model}).get("success") is not True:
+                    raise ValueError(f"server rejected model load: {model}")
+            load_requested = True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("model loading exceeded 30 minutes")
+        time.sleep(min(1, remaining))
 
 
 def list_models() -> list[tuple[str, str]]:
@@ -42,17 +102,30 @@ def main() -> int:
         failed = False
         for provider, model in models:
             print(f"\n=== Provider: {provider} | Model: {model} ===", flush=True)
-            result = subprocess.run(
-                [
-                    "pi", "--provider", provider, "--model", model,
-                    "-p", f"@{args.prompt_file}",
-                ],
-                stdin=subprocess.DEVNULL,
-                stderr=subprocess.STDOUT,
-                check=False,
-            )
-            print(f"\n=== Exit status: {result.returncode} ===", flush=True)
-            failed = failed or result.returncode != 0
+            try:
+                load_model(provider, model)
+            except (OSError, ValueError) as error:
+                print(f"Preload failed: {error}", flush=True)
+                returncode = 1
+            else:
+                print("Running prompt (time limit: 300 seconds)...", flush=True)
+                try:
+                    result = subprocess.run(
+                        [
+                            "pi", "--provider", provider, "--model", model,
+                            "-p", f"@{args.prompt_file}",
+                        ],
+                        stdin=subprocess.DEVNULL,
+                        stderr=subprocess.STDOUT,
+                        timeout=RUN_TIMEOUT_SECONDS,
+                        check=False,
+                    )
+                    returncode = result.returncode
+                except subprocess.TimeoutExpired:
+                    print("\nPrompt timed out after 300 seconds.", flush=True)
+                    returncode = 124
+            print(f"\n=== Exit status: {returncode} ===", flush=True)
+            failed = failed or returncode != 0
         return 1 if failed else 0
     except subprocess.CalledProcessError as error:
         print(f"try-models: model discovery failed (exit {error.returncode})",

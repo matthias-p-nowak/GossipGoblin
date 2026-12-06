@@ -7,3 +7,7 @@
 - [x] Remove forced JSON mode and document readable capture to `tmp/output.md`.
   Verified syntax, model arguments, streaming, and failure handling with a mocked
   CLI; see [architecture.md](architecture.md). No remaining steps.
+
+- [x] Preload llama.cpp models through HTTP, then limit each prompt run to five
+  minutes; verify readiness, failures, timeout continuation, and readable output.
+  Six focused tests passed; see [architecture.md](architecture.md). No remaining steps.

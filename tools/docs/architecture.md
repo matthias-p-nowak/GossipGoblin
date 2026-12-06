@@ -6,6 +6,20 @@ with an argument list, avoiding shell interpretation. Child stdout is inherited
 and stderr is merged into it. See [design.md](design.md) for output and failure
 behavior.
 
+`load_model()` derives the base URL from `llama-server=URL` providers. It uses
+standard-library `urllib` JSON requests to inspect `/models`, request
+`/models/load` when needed, and poll once per second for readiness. A monotonic
+30-minute loading deadline also bounds each HTTP request. `LLAMA_API_KEY`, if
+set, supplies a Bearer token; pi's private credential configuration is not read.
+The API contract is documented in the
+[llama.cpp server reference](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md#post-modelsload-load-a-model).
+
+Only after readiness does `main()` call `subprocess.run(timeout=300)` for the
+prompt. Python kills and waits for that subprocess on timeout; the runner prints
+status 124 and continues. This does not explicitly cancel detached tool processes
+or server-side work. Load errors produce status 1 and skip that prompt. Providers
+without a llama-server URL skip preloading.
+
 Usage from the repository root:
 
 ```bash
@@ -26,3 +40,10 @@ inference was not run.
 Readable-output update: Python syntax and a mocked CLI verified the invocation
 omits `--mode`, inherits stdout, merges stderr, continues after a failed model,
 and returns a nonzero status if any model fails. Live inference was not run.
+
+Preload/timeout verification: six tests pass with
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools -p 'test_try_models.py' -v`.
+They cover HTTP load/readiness sequencing, already-ready and single-model
+servers, load rejection/missing models, the independent loading budget,
+non-llama providers, and prompt timeout/failure continuation with readable output.
+HTTP and prompt calls are mocked; live loading/inference was not run.
