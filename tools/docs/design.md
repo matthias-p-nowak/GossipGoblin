@@ -2,7 +2,8 @@
 
 `try-models.py PROMPT_FILE` discovers models using `pi --list-models` and
 runs each provider/model pair sequentially with
-`pi --provider PROVIDER --model MODEL --mode json -p @PROMPT_FILE`.
+`pi --provider PROVIDER --model MODEL -p @PROMPT_FILE`.
+Use pi's default readable text output for capture in Markdown files.
 
 Each run has a flushed provider/model heading and an exit-status footer.
 Model output and diagnostics stream to stdout for capture with `tee`.

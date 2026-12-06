@@ -45,7 +45,7 @@ def main() -> int:
             result = subprocess.run(
                 [
                     "pi", "--provider", provider, "--model", model,
-                    "--mode", "json", "-p", f"@{args.prompt_file}",
+                    "-p", f"@{args.prompt_file}",
                 ],
                 stdin=subprocess.DEVNULL,
                 stderr=subprocess.STDOUT,
