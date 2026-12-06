@@ -30,7 +30,8 @@ python3 tools/try-models.py tmp/next.md 2>&1 | tee tmp/output.md
 ```
 
 The runner omits `--mode`, using pi's default readable text output alongside
-provider/model headings and exit statuses. `pipefail` preserves a failing
+Markdown H1 provider/model headings (with a trailing blank line) and exit
+statuses. `pipefail` preserves a failing
 runner's pipeline status. `tee` overwrites the output file on each invocation.
 
 Verification: parsed 37 models from the installed `pi --list-models`; a temporary
@@ -56,3 +57,6 @@ stored environment references, missing/malformed stores, and Bearer headers on
 load/status requests. Using the real stored credentials, read-only `GET /models`
 returned HTTP 200 on both configured servers (8 and 29 models). No live model
 loading or inference was run.
+
+Heading-format verification: a mocked run confirmed the H1 and following blank
+line; all 11 existing tests passed. Already-running captures retain their format.

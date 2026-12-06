@@ -16,3 +16,6 @@
   selection, authenticated requests, and existing timeout behavior.
   All 11 focused tests passed; authenticated model listing returned HTTP 200
   from both servers. No remaining steps.
+
+- [x] Format provider/model headings as Markdown H1 with a following blank line.
+  Verified exact output in a mocked run; all 11 existing tests passed.

@@ -23,7 +23,9 @@ reports exit status 124, and continues to the next model. Load failures skip
 that prompt, report exit status 1, and continue. Other providers skip explicit
 preloading and still receive the prompt time limit.
 
-Each run has a flushed provider/model heading and an exit-status footer.
+Each run has a flushed Markdown H1 heading,
+`# Provider: PROVIDER | Model: MODEL`, followed by a blank line, and an
+exit-status footer.
 Model output and diagnostics stream to stdout for capture with `tee`.
 Failed runs do not prevent later models from running; the script exits nonzero
 if any run fails. Invalid input, failed discovery, or an empty model list fails

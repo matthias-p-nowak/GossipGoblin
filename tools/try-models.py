@@ -139,7 +139,7 @@ def main() -> int:
         models = list_models()
         failed = False
         for provider, model in models:
-            print(f"\n=== Provider: {provider} | Model: {model} ===", flush=True)
+            print(f"\n# Provider: {provider} | Model: {model}\n", flush=True)
             try:
                 load_model(provider, model)
             except (OSError, ValueError) as error:
