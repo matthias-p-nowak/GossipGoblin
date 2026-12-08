@@ -11,7 +11,7 @@
 - [x] check the green monster
 - [x] install the hello world apk into the green monster
 
-- [ ] start the GossipGoblin with a simple page like the hello world app
+- [x] start the GossipGoblin with a simple page like the hello world app
 - [ ] use an icon version of tmp/Whispering Goblin Icon.png
 - [ ] deploy this version to the green monster
 - [ ] add the notification for this app - like in music playing apps

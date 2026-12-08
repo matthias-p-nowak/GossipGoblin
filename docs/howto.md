@@ -32,6 +32,24 @@ These notes are practical guidance, not requirements or architectural authority.
 - **Verification:** `javac -version`; Gradle `assembleDebug` succeeds and the APK builds; `adb version` prints; `adb -H 127.0.0.1 devices -l` shows the tablet after the debugging authorization prompt is accepted on the tablet (device appears as `device`).
 - **Caveats:** sdkmanager needs `JAVA_HOME` set — it does not default to the runtime. The container's `android-tools` adb (37.0.0) is newer than the 29.0.6-debian tested in `tmp/green-monster.md`; the same procedure was verified with it. Tablet must prompt for authorization on its screen — adb cannot self-authorize. `tmp/android-sdk/` and adb server state are container- and session-specific.
 
+### Gradle wrapper too old for Java 25 / invalid org.gradle.java.home
+
+- **Symptom:** `./gradlew` fails with `Value '/opt/gradle/java' given for org.gradle.java.home Gradle property is invalid`, or after pointing it at the JDK: `BUG! exception ... Unsupported class file major version 69`.
+- **Context:** container has only Java 25 (`/usr/lib/jvm/java-25-openjdk`); the project wrapper pinned Gradle 8.10, which cannot run on Java 25; `/opt/gradle/java` does not exist.
+- **Cause:** Gradle 8.x does not support Java 25 as its runtime; the wrapper distribution and the `org.gradle.java.home` property were both stale.
+- **Solution:**
+  1. Use the locally installed Gradle 9.9.3: `/opt/gradle/gradle-9.9.3/bin/gradle assembleDebug` (do not use `./gradlew`).
+  2. Set `org.gradle.java.home=/usr/lib/jvm/java-25-openjdk` in `gradle.properties` and export `JAVA_HOME` to the same path.
+- **Verification:** `gradle assembleDebug` → BUILD SUCCESSFUL; APK produced at `app/build/outputs/apk/debug/app-debug.apk`.
+- **Caveats:** session-specific — if `/opt/gradle/gradle-9.9.3` disappears, re-download a Gradle 9.x distribution instead.
+
+### AAPT2 "resource drawable/...png not found" for an existing file
+
+- **Symptom:** `AAPT: error: resource drawable/goblin_icon.png (aka com.example.hello:drawable/goblin_icon.png) not found` during `processDebugResources`, although the PNG exists and `aapt2 compile` succeeds on it.
+- **Cause:** the manifest referenced the resource with the file extension (`android:icon="@drawable/goblin_icon.png"`). Resource references must use the resource name only.
+- **Solution:** drop the extension: `android:icon="@drawable/goblin_icon"`.
+- **Verification:** `gradle assembleDebug` succeeds; `aapt2 dump badging <apk>` shows `application-icon-*` entries and the expected `launchable-activity`.
+
 ### Model runner preload returns HTTP 401
 
 - **Symptom:** `tools/try-models.py` reports `Preload failed: HTTP Error 401: Unauthorized`.
