@@ -19,6 +19,15 @@ These notes are practical guidance, not requirements or architectural authority.
 
 <!-- Add entries below. Keep each entry concise and specific. -->
 
+### Fresh container — tools may need reinstalling
+
+- **Symptom:** `java`, `javac`, `gradle`, `adb`, or `sdkmanager` not found; `/usr/lib/jvm` or `/opt/gradle/*` missing; `./gradlew` fails with `JAVA_HOME is not set and no 'java' command could be found in your PATH`.
+- **Context:** the container can be replaced or rebuilt between sessions. Anything installed outside `/workspace` (JDK, Gradle distribution, Android SDK, adb) may be gone even though the repo and `tmp/` survive.
+- **Cause:** the container filesystem is ephemeral; only the mounted workspace (`/workspace`, including `tmp/`) is persistent.
+- **Solution:** before assuming a build tool is available, check `command -v java javac gradle adb`. If missing, reinstall per the existing entries below (`java-25-openjdk-devel`, Gradle 9.x, cmdline-tools + platform-35 + build-tools, `android-tools` for adb).
+- **Verification:** `javac -version` and `gradle --version` both succeed.
+- **Caveats:** `tmp/android-sdk/` lives in the workspace and may survive even when system packages do not — check it before re-downloading.
+
 ### Android build & ADB tooling in the container
 
 - **Symptom:** sdkmanager prints `JAVA_HOME is not set and no 'java' command could be found in your PATH`; later Gradle fails with `Toolchain installation '<path>' does not provide the required capabilities: [JAVA_COMPILER]`; no `adb` on PATH.
